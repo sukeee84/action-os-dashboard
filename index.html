@@ -321,7 +321,7 @@ const catNames = () => S.sections.map(s=>s.name);
 const PALETTE = ['--c-dev','--c-salon','--c-kaitori','--c-kojin','--c-p5','--c-p6','--c-p7'];
 const catColor = name => name===INBOX ? '--c-misc' : PALETTE[(catNames().filter(n=>n!==INBOX).indexOf(name)) % PALETTE.length] || '--c-misc';
 const WD = ['日','月','火','水','木','金','土'];
-const LS = {token:'aos.token', repo:'aos.repo', tab:'aos.tab', open:'aos.open'};
+const LS = {token:'aos.token', repo:'aos.repo', tab:'aos.tab', open:'aos.open', shut:'aos.shut'};
 const DEFAULT_REPO = 'sukeee84/action-os';
 const BRANCH = 'main';
 
@@ -1031,22 +1031,26 @@ function renderToast(){
   el.className='toast'+(S.toast.err?' err':''); el.textContent=S.toast.msg;
 }
 
-// サブのサブ以降（サブタスクの下にさらにサブタスクがあるもの）は開閉できる。開いているものだけこの端末に覚えておく（最初は閉じている）
+// サブタスクがあるタスクは、どの段でも開閉できる（2026-11-30 社長）。開いた・閉じたはこの端末に覚えておく
+// ・いちばん上のタスク：最初は開いている。閉じたものだけ覚える（LS.shut）
+// ・サブのサブ以降（サブタスクの下にさらにサブタスクがあるもの）：最初は閉じている。開いたものだけ覚える（LS.open）
 const openKey = (cat, path, text) => JSON.stringify([cat, ...path, text]);
-function isOpen(key){ try{ return JSON.parse(safeGet(LS.open)||'[]').includes(key); }catch{ return false; } }
-function setOpen(key, on){ let a=[]; try{ a=JSON.parse(safeGet(LS.open)||'[]'); }catch{} a=a.filter(x=>x!==key); if(on) a.push(key); safeSet(LS.open, JSON.stringify(a.slice(-200))); }
+function keyList_(ls){ try{ return JSON.parse(safeGet(ls)||'[]'); }catch{ return []; } }
+function keySet_(ls, key, on){ const a=keyList_(ls).filter(x=>x!==key); if(on) a.push(key); safeSet(ls, JSON.stringify(a.slice(-200))); }
+function isOpen(key, top){ return top ? !keyList_(LS.shut).includes(key) : keyList_(LS.open).includes(key); }
+function setOpen(key, on, top){ if(top) keySet_(LS.shut, key, !on); else keySet_(LS.open, key, on); }
 function taskRow(cat, t, opts={}){
   const path = opts.path || [];
   const ref = mkRef(cat, t.text, path), sub = path.length>0;
   const kids = t.subs || [];
-  const key = sub && kids.length ? openKey(cat, path, t.text) : null;
-  const open = key ? isOpen(key) : true;
+  const key = kids.length ? openKey(cat, path, t.text) : null;
+  const open = key ? isOpen(key, !sub) : true;
   const di=dueInfo(t.due);
   const meta=[];
   if(opts.showCat) meta.push(`<span class="chip cat" style="--cc:var(${catColor(cat)})"><i></i>${esc(cat)}</span>`);
   if(di) meta.push(`<span class="chip ${di.cls}">${icon('cal')}${esc(di.label)}</span>`);
   if(t.prio) meta.push(`<span class="chip prio">${icon('flag')}高</span>`);
-  if(key && !opts.flat) meta.push(`<button type="button" class="chip tog${open?' on':''}" data-act="toggle" data-key="${esc(key)}" title="${open?'サブタスクを閉じる':'サブタスクを開く'}">${icon('chev')}サブ ${kids.length}件</button>`);
+  if(key && !opts.flat) meta.push(`<button type="button" class="chip tog${open?' on':''}" data-act="toggle" data-key="${esc(key)}"${sub?'':' data-top="1"'} title="${open?'サブタスクを閉じる':'サブタスクを開く'}">${icon('chev')}サブ ${kids.length}件</button>`);
   else if(kids.length) meta.push(`<span class="chip">サブ ${kids.length}件</span>`);
   const run = runFor(ref);
   const pgr = run && run.status==='opened' ? S.progress[run.id] : null;
@@ -1294,7 +1298,7 @@ document.addEventListener('click', async e=>{
     case 'close': S.modal=null; render(); break;
     case 'done': { const row=el.closest('.task'); row&&(row.style.opacity='.35'); completeTask(ref); break; }
     case 'edit': openEdit(ref); break;
-    case 'toggle': { const k=el.dataset.key; setOpen(k, !isOpen(k)); render(); break; }
+    case 'toggle': { const k=el.dataset.key, top=!!el.dataset.top; setOpen(k, !isOpen(k, top), top); render(); break; }
     case 'set': { syncDraft(); const d=S.modal.draft, f=el.dataset.f, v=el.dataset.v; d[f]= f==='prio'? !!v : v; render(); break; }
     case 'sub-add': { syncDraft(); const d=S.modal.draft; if(d.newsub&&d.newsub.trim()) d.subs.push({text:d.newsub.trim(),due:null,prio:false}); d.newsub=''; render(); document.querySelector('[data-newsub]')?.focus(); break; }
     case 'sub-del': { syncDraft(); S.modal.draft.subs.splice(+el.dataset.i,1); render(); break; }
