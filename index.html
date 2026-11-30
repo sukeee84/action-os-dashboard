@@ -286,6 +286,27 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 /* 完了の画面の「戻す」 */
 .prow.task.done{align-items:center}
 .prow .undone{flex:none;margin-left:8px;padding:3px 10px;font-size:12px}
+
+/* カテゴリ別のサブメニューとパンくず（2026-11-30。スタッフの Action OS の BOK の段と同じ見た目） */
+.bokback{display:flex;align-items:center;gap:8px;margin:4px 0 6px}
+.bokback .ttl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:700;font-size:15px}
+.bokback .iconbtn.sm{width:30px;height:30px}
+.bokback .iconbtn svg{width:16px;height:16px}
+.bokback .sep{color:var(--faint);font-weight:400}
+.bokcrumb{border:0;background:transparent;padding:2px 4px;margin:0 -4px;border-radius:6px;font:inherit;font-weight:700;color:var(--sub);cursor:pointer}
+@media (hover:hover){.bokcrumb:hover{color:var(--accent);background:var(--accent-soft)}}
+.boknav{position:relative;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin:4px 0 14px}
+.boknav::-webkit-scrollbar{display:none}
+.boknav.fr{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.boknav.fl{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px);mask-image:linear-gradient(to right,transparent,#000 36px)}
+.boknav.fl.fr{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+.bnb{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;border:0;background:transparent;padding:9px 11px 10px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--sub);font:inherit;font-size:13.5px;cursor:pointer;border-radius:8px 8px 0 0}
+@media (hover:hover){button.bnb:hover{color:var(--text);background:var(--panel2)}}
+.bnb.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;cursor:default}
+.catnav .cdot{width:8px;height:8px;border-radius:3px;flex:none}
+.catnav .cnt{font-size:11px;color:var(--faint);font-weight:600;margin-left:2px}
+.catnav .bnb.on .cnt{color:var(--accent)}
+.board.one{grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
@@ -314,6 +335,7 @@ const ICON = {
   x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   up:'<polyline points="18 15 12 9 6 15"/>',
   chev:'<polyline points="9 6 15 12 9 18"/>',
+  back:'<polyline points="15 18 9 12 15 6"/>',
   play:'<polygon points="6 4 20 12 6 20 6 4"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -1043,13 +1065,39 @@ function taskRow(cat, t, opts={}){
   return h;
 }
 
+// カテゴリ別：上の段でカテゴリを1つ選ぶと、そのカテゴリだけを出す（2026-11-30）。
+// 選んでいるときは「カテゴリ別 ／ カテゴリ名」のパンくずを出し、「カテゴリ別」か「すべて」で全部に戻る。選んだカテゴリは画面の中だけで覚える
+function boardRows(s){
+  const f=S.filter&&FILTERS[S.filter];
+  let rows=s.items.filter(i=>i.text!==undefined).map(t=>({cat:s.name,t}));
+  if(f) rows=rows.filter(r=>f.fn(r.t));
+  return rows;
+}
+function catNav(){
+  if(S.boardCat && !S.sections.some(x=>x.name===S.boardCat)) S.boardCat=null;
+  const cur=S.boardCat, all=S.sections.reduce((a,x)=>a+boardRows(x).length,0);
+  const item=(k,label,n,dot)=>k===(cur||'') ? `<span class="bnb on" aria-current="page">${dot||''}${label}<span class="cnt">${n}</span></span>`
+    : `<button type="button" class="bnb" data-act="bcat" data-k="${esc(k)}">${dot||''}${label}<span class="cnt">${n}</span></button>`;
+  const crumb = cur ? `<div class="bokback"><button type="button" class="iconbtn sm" data-act="bcat" data-k="" title="すべてのカテゴリへ">${icon('back')}</button><span class="ttl"><button type="button" class="bokcrumb" data-act="bcat" data-k="" title="すべてのカテゴリへ">カテゴリ別</button><span class="sep">／</span>${esc(cur)}</span></div>` : '';
+  return `${crumb}<nav class="boknav catnav" aria-label="カテゴリ">${item('','すべて',all)}${S.sections.map(x=>item(x.name, esc(x.name), boardRows(x).length, `<i class="cdot" style="background:var(${catColor(x.name)})"></i>`)).join('')}</nav>`;
+}
+// 段の横の位置を描き直しの前のままにし、選んでいるカテゴリが隠れていれば見える所まで流す（スマホ）。左右に続きがあれば端を薄くする
+function catNavKeep(prev){
+  const n=document.querySelector('.catnav'); if(!n) return;
+  if(prev!=null) n.scrollLeft=prev;
+  const a=n.querySelector('.bnb.on');
+  if(a && n.scrollWidth>n.clientWidth){ const l=a.offsetLeft, r=l+a.offsetWidth, pad=28; if(l<n.scrollLeft+pad) n.scrollLeft=Math.max(0,l-pad); else if(r>n.scrollLeft+n.clientWidth-pad) n.scrollLeft=r-n.clientWidth+pad; }
+  const fade=()=>{ n.classList.toggle('fl', n.scrollLeft>2); n.classList.toggle('fr', n.scrollLeft+n.clientWidth < n.scrollWidth-2); };
+  fade(); n.addEventListener('scroll', fade, {passive:true});
+}
 function viewBoard(){
   const f=S.filter&&FILTERS[S.filter];
-  return `<div class="board">${S.sections.map(s=>{
-    let rows=s.items.filter(i=>i.text!==undefined).map(t=>({cat:s.name,t}));
-    if(f) rows=rows.filter(r=>f.fn(r.t));
+  if(S.boardCat && (S.sections.length<2 || !S.sections.some(x=>x.name===S.boardCat))) S.boardCat=null;   // 選んでいたカテゴリが消えた・1つだけになったら、すべてに戻す
+  const secs = S.boardCat ? S.sections.filter(x=>x.name===S.boardCat) : S.sections;
+  return `<div class="board ${S.boardCat?'one':''}">${secs.map(s=>{
+    let rows=boardRows(s);
     rows.sort(sortTasks);
-    if(f && !rows.length) return '';
+    if(f && !rows.length && !S.boardCat) return '';
     return `<section class="col" style="--cc:var(${catColor(s.name)})">
       <div class="colhd"><span class="name">${esc(s.name)}</span><span class="count">${rows.length}</span><span class="sp"></span>${s.name!==INBOX?`<button class="iconbtn sm" data-act="cat-del" data-name="${esc(s.name)}" title="このカテゴリを削除">${icon('x')}</button>`:''}</div>
       <div class="list">${rows.length? rows.map(r=>taskRow(r.cat,r.t)).join('') : '<div class="empty">タスクはありません</div>'}</div>
@@ -1090,6 +1138,7 @@ function viewInbox(){
 
 function render(){
   const app=document.getElementById('app');
+  const cnx=document.querySelector('.catnav')?.scrollLeft;
   if(!S.be){ app.innerHTML=viewSetup(); return; }
   const st=stats(); const t=todayStr();
   const doneCnt=(S.done[monthOf(t)]||[]).length;
@@ -1116,11 +1165,13 @@ function render(){
       <div class="tabs">${tabs.map(([k,l,n])=>`<button class="tab ${S.tab===k?'on':''}" data-act="tab" data-k="${k}">${l}<span class="cnt">${n}</span></button>`).join('')}</div>
       ${showStats&&S.filter?`<button class="filterchip" data-act="filter" data-k="${S.filter}">${esc(FILTERS[S.filter].label)}で絞り込み中 ${icon('x').replace('<svg','<svg width="12" height="12"')}</button>`:''}
     </div>
+    ${S.tab==='board' && S.sections.length>1 ? catNav() : ''}
     ${S.tab==='board'?viewBoard():S.tab==='timeline'?viewTimeline():S.tab==='someday'?viewSomeday():S.tab==='runs'?viewRuns():viewDone()}
   </main>
   <button class="fab" data-act="add" title="タスクを追加">${icon('plus')}</button>
   ${S.modal?viewModal():''}`;
   if(keep){ const f=app.querySelector(`form[data-act="${keep.act}"]${keep.cat?`[data-cat="${keep.cat}"]`:''} input`); if(f){ f.value=keep.v; f.focus(); } }
+  if(S.tab==='board') catNavKeep(cnx);
   renderToast();
 }
 
@@ -1234,6 +1285,7 @@ document.addEventListener('click', async e=>{
   const ref = el.dataset.ref ? JSON.parse(el.dataset.ref) : null;
   switch(a){
     case 'tab': S.tab=el.dataset.k; safeSet(LS.tab,S.tab); render(); break;
+    case 'bcat': S.boardCat=el.dataset.k||null; render(); { const n=document.querySelector('.catnav'); if(n && n.getBoundingClientRect().top<0) n.scrollIntoView({block:'start'}); } break;
     case 'filter': S.filter = S.filter===el.dataset.k?null:el.dataset.k; if(S.tab!=='board'&&S.tab!=='timeline') S.tab='timeline'; render(); break;
     case 'reload': if(qRunning||Q.length){ toast('保存中です。少し待ってから更新してください'); break; } loadAll(); break;
     case 'settings': S.modal={type:'settings'}; render(); break;
