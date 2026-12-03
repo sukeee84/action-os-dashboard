@@ -148,6 +148,17 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 8
 .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:5px;font-weight:600}
 .inp{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;font-size:16px}
 .inp:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+/* 文字に添える印（ico）。線で描くアイコン（Lucide）にそろえ、絵文字は画面に出さない（2026-12-03 社長） */
+.ico{display:inline-block;vertical-align:-0.16em;flex:none}
+.ico.lead{margin-right:.32em}
+.icin{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--sub);vertical-align:-4px}
+.icin .ico{margin:0}
+/* 選ぶ欄（select）の下向きの印：OS の小さな三角（右の線に寄って切れて見えた）をやめ、丸の中の下向きの線にそろえる。明るい／暗いで色を変える（2026-12-03 社長） */
+:root{--selchev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23ecebe6'/%3E%3Cpolyline points='8 10.5 12 14.5 16 10.5' fill='none' stroke='%236b6a66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme: dark){ :root{--selchev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%232e2f35'/%3E%3Cpolyline points='8 10.5 12 14.5 16 10.5' fill='none' stroke='%23b4b4ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")} }
+select.inp{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:42px !important;text-overflow:ellipsis;background-image:var(--selchev);background-repeat:no-repeat;background-position:right 9px center;background-size:22px 22px}
+select.inp:hover{border-color:color-mix(in srgb, var(--sub) 45%, var(--line))}
+select.btn{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:30px !important;background-image:var(--selchev);background-repeat:no-repeat;background-position:right 6px center;background-size:18px 18px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font-size:13px}
 .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -337,8 +348,11 @@ const ICON = {
   chev:'<polyline points="9 6 15 12 9 18"/>',
   back:'<polyline points="15 18 9 12 15 6"/>',
   play:'<polygon points="6 4 20 12 6 20 6 4"/>',
+  inbox:'<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+// 文字やボタンの中に添える小さな印（絵文字の代わり。2026-12-03 社長「絵文字みたいなチープなアイコンを使わない」）
+const ico = (n, sz=14, cls='') => icon(n).replace('<svg', `<svg width="${sz}" height="${sz}" class="ico${cls?' '+cls:''}" aria-hidden="true" focusable="false"`);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ===== 日付（Asia/Tokyo） =====
@@ -984,7 +998,7 @@ function viewRuns(){
       ${body}
       ${ctl}</div>`;
   };
-  return `<div class="runs">${list.length? list.map(card).join('') : `<div class="plain"><div class="empty">進行中のスレッドはありません。${IS_MAC_DESKTOP?'':'Mac のダッシュボードで、'}タスクの右の ▶ から Claude のスレッドを立てられます。</div></div>`}
+  return `<div class="runs">${list.length? list.map(card).join('') : `<div class="plain"><div class="empty">進行中のスレッドはありません。${IS_MAC_DESKTOP?'':'Mac のダッシュボードで、'}タスクの右の <span class="icin" title="実行ボタン">${ico('play',10)}</span> から Claude のスレッドを立てられます。</div></div>`}
     ${hist.length?`<div class="monthhd">最近の履歴</div><div class="plain">${hist.map(r=>`<div class="prow"><div class="t">${esc(r.task)}${r.parent?`<div class="hint">親タスク：${esc(r.parent)}</div>`:''}${r.closed_why?`<div class="hint">自動で閉じました（${esc(r.closed_why)}）</div>`:''}</div><div class="d">${RUN_ST[r.status].label}</div></div>`).join('')}</div>`:''}</div>`;
 }
 
@@ -1133,7 +1147,7 @@ function viewDone(){
 function viewInbox(){
   if(!S.issues || !S.issues.length) return '';
   const guess=i=>{ const c=pickCategory(i.title); return c.cat || (/いつか|アイデア/.test(i.title+i.body)?'someday':INBOX); };
-  return `<div class="inbox"><h3>📥 Inbox（未処理 ${S.issues.length}件）</h3>${S.issues.map(i=>`<form class="ibrow" data-act="import" data-num="${i.number}">
+  return `<div class="inbox"><h3>${ico('inbox',15,'lead')}Inbox（未処理 ${S.issues.length}件）</h3>${S.issues.map(i=>`<form class="ibrow" data-act="import" data-num="${i.number}">
     <div class="t"><div>${esc(i.title)}</div>${i.body?`<div class="b">${esc(i.body.slice(0,200))}</div>`:''}</div>
     <select name="dest" class="btn sm">${catNames().map(c=>`<option ${guess(i)===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="someday" ${guess(i)==='someday'?'selected':''}>いつかやる</option></select>
     <input type="date" name="due" class="btn sm">
@@ -1189,7 +1203,7 @@ function viewModal(){
     <div class="field"><label>補足の指示（任意）</label><textarea class="inp" name="note" rows="3" placeholder="例：先月と同じ形式で。送る前に必ず見せて"></textarea></div>
     ${parentRunFor(m.ref)
       ? `<div class="hint">親タスクのスレッド「<b>${esc(threadName(parentRunFor(m.ref)))}</b>」が開きます。依頼文はコピー済みなので、そのスレッドで <b>⌘V → Enter</b> を押してください。親スレッドが経緯を踏まえた指示書を書き、このサブタスクの<b>子スレッド</b>を立てます（サイドバーで親の下に並び、区切りごとに親へ報告が届きます）。<br>子スレッドの中では <b>状況の確認 → 案の提案 → 進め方の確認 → 実行</b> の順に、相談しながら進めます。送信や公開の前には必ず確認が入ります。</div>`
-      : `<div class="hint">${m.ref.parent!==undefined?'親タスクのスレッドがまだ無いため、独立したスレッドで開きます（親タスクの文も一緒に渡し、作業はこのサブタスクの範囲にとどめるよう伝えます。親タスクの ▶ を先に押しておくと、親スレッドの下に立てられます）。<br>':''}Claude デスクトップアプリに、サロンOSのフォルダで新しいスレッドが開きます（指示は入力済み。<b>Enter を押すと始まります</b>）。<br>スレッドの中で <b>状況の確認 → 案の提案 → 進め方の確認 → 実行</b> の順に、相談しながら進めます。送信や公開の前には必ず確認が入ります。</div>`}
+      : `<div class="hint">${m.ref.parent!==undefined?'親タスクのスレッドがまだ無いため、独立したスレッドで開きます（親タスクの文も一緒に渡し、作業はこのサブタスクの範囲にとどめるよう伝えます。親タスクの <span class="icin" title="実行ボタン">'+ico('play',10)+'</span> を先に押しておくと、親スレッドの下に立てられます）。<br>':''}Claude デスクトップアプリに、サロンOSのフォルダで新しいスレッドが開きます（指示は入力済み。<b>Enter を押すと始まります</b>）。<br>スレッドの中で <b>状況の確認 → 案の提案 → 進め方の確認 → 実行</b> の順に、相談しながら進めます。送信や公開の前には必ず確認が入ります。</div>`}
     <div class="actions"><button type="button" class="btn" data-act="close">キャンセル</button><button class="btn pri">${icon('play').replace('<svg','<svg width="14" height="14"')} ${parentRunFor(m.ref)?'コピーして親スレッドを開く':'デスクトップアプリで開く'}</button></div>
   </form></div>`;
   if(m.type==='paste') return `<div class="ov" data-act="close-ov"><div class="modal">
@@ -1212,7 +1226,7 @@ function viewModal(){
     </div>
     <div class="field"><label>優先度</label><div class="seg">
       <button type="button" class="${!d.prio?'on':''}" data-act="set" data-f="prio" data-v="">通常</button>
-      <button type="button" class="${d.prio?'on':''}" data-act="set" data-f="prio" data-v="1">🔺 高</button></div></div>
+      <button type="button" class="${d.prio?'on':''}" data-act="set" data-f="prio" data-v="1">${ico('flag',13,'lead')}高</button></div></div>
     ${isEdit?moveField(m.ref, d):''}
     ${isEdit?`<div class="field"><label>サブタスク</label><div class="subl">
       ${d.subs.map((s,i)=>`<div class="row"><input class="inp" data-sub="${i}" value="${esc(s.text)}"><button type="button" class="iconbtn" data-act="sub-del" data-i="${i}" title="外す">${icon('x')}</button></div>`).join('')}
