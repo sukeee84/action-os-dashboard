@@ -130,6 +130,8 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 8
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 12px;font-size:14px}
 .btn:hover{background:var(--panel2)}
 .btn.sm{padding:4px 9px;font-size:13px;border-radius:8px}
+.strm{display:flex;gap:6px;align-items:center}
+.strm .inp{flex:1;min-width:0}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn.pri:hover{filter:brightness(1.05)}
 .btn.danger{color:var(--red)}
@@ -1037,6 +1039,11 @@ function sortByDue(a,b){
 }
 
 // ===== 描画 =====
+// 文字をコピーする（navigator.clipboard が使えないときの代わり）
+function copyNow(text){
+  const ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch{} ta.remove(); return ok;
+}
 function toast(msg, err){ S.toast={msg,err}; renderToast(); clearTimeout(toast.h); toast.h=setTimeout(()=>{ S.toast=null; renderToast(); }, err?4500:1800); }
 function renderToast(){
   let el=document.getElementById('toast');
@@ -1267,6 +1274,9 @@ function settingsForm(inModal){
     <h2>${inModal?'設定':'はじめに'}</h2>
     <div class="field"><label>リポジトリ（owner/name）</label><input class="inp" name="repo" value="${esc(safeGet(LS.repo)||DEFAULT_REPO)}" autocomplete="off" autocapitalize="off"></div>
     <div class="field"><label>GitHub トークン</label><input class="inp" name="token" type="password" placeholder="${safeGet(LS.token)?'保存済み（変更する時だけ入力）':'github_pat_...'}" autocomplete="off"></div>
+    ${inModal&&safeGet(LS.token)?`<div class="field"><label>この端末に保存中のトークン</label>
+      <div class="strm"><input class="inp" data-tokview readonly placeholder="●●●●●●●●●●（隠しています）" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px" aria-label="保存中のトークン"><button type="button" class="btn sm" data-act="tok-show">表示</button><button type="button" class="btn sm" data-act="tok-copy">コピー</button></div>
+      <div class="hint">新しいブラウザで開くときは、ここでコピーして、そのブラウザの「GitHub トークン」の欄に貼ります。この文字列があれば誰でもリポジトリを書き換えられるので、人に見せたり LINE などに貼ったりしないでください。</div></div>`:''}
     <div class="hint">GitHub の Settings → Developer settings → Fine-grained tokens で作成します。<br>
       ・Repository access：<code>action-os</code> だけ<br>
       ・Permissions：<code>Contents</code> と <code>Issues</code> を Read and write<br>
@@ -1308,6 +1318,8 @@ document.addEventListener('click', async e=>{
     case 'reload': if(qRunning||Q.length){ toast('保存中です。少し待ってから更新してください'); break; } loadAll(); break;
     case 'settings': S.modal={type:'settings'}; render(); break;
     case 'logout': safeSet(LS.token,null); S.be=null; S.modal=null; render(); break;
+    case 'tok-show': { const i=document.querySelector('[data-tokview]'), on=el.textContent.trim()==='表示'; if(i) i.value=on?(safeGet(LS.token)||''):''; el.textContent=on?'隠す':'表示'; } break;   // 保存中のトークンを見る（押した時だけ画面に出す）
+    case 'tok-copy': { const t=safeGet(LS.token)||''; if(!t){ toast('この端末にはトークンが保存されていません', true); break; } let ok=false; try{ await navigator.clipboard.writeText(t); ok=true; }catch{ ok=copyNow(t); } toast(ok?'トークンをコピーしました。新しいブラウザの「GitHub トークン」の欄に貼ってください':'コピーできませんでした。「表示」を押して、出た文字を長押しで選んでください', !ok); } break;
     case 'add': S.modal={type:'add', draft:{text:'', notes:'', cat:INBOX, due:'', prio:false, subs:[]}}; render(); break;
     case 'close': S.modal=null; render(); break;
     case 'done': { const row=el.closest('.task'); row&&(row.style.opacity='.35'); completeTask(ref); break; }
